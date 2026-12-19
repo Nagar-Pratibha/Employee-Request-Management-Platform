@@ -1,0 +1,172 @@
+{
+  "info": {
+    "name": "Employee Request Management Platform",
+    "description": "MVP REST API (design doc section 10). Run 'Auth / CSRF token' first, then 'Login'. The collection stores the XSRF token automatically; the session cookie is kept by Postman's cookie jar. Demo accounts (demo profile) use password Password@123.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "xsrf", "value": "" },
+    { "key": "email", "value": "alice.employee@example.com" },
+    { "key": "password", "value": "Password@123" },
+    { "key": "requestId", "value": "1" },
+    { "key": "notificationId", "value": "1" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.request.method !== 'GET') {",
+          "  pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: pm.collectionVariables.get('xsrf') });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const c = pm.cookies.get('XSRF-TOKEN');",
+          "if (c) { pm.collectionVariables.set('xsrf', c); }"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        { "name": "CSRF token", "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/csrf" } },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        { "name": "Me", "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/me" } },
+        { "name": "Logout", "request": { "method": "POST", "url": "{{baseUrl}}/api/auth/logout" } }
+      ]
+    },
+    {
+      "name": "Employee",
+      "item": [
+        { "name": "My profile", "request": { "method": "GET", "url": "{{baseUrl}}/api/employees/me" } },
+        { "name": "My team", "request": { "method": "GET", "url": "{{baseUrl}}/api/employees/team" } }
+      ]
+    },
+    {
+      "name": "Requests",
+      "item": [
+        { "name": "Request types", "request": { "method": "GET", "url": "{{baseUrl}}/api/request-types" } },
+        {
+          "name": "Submit request",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"requestTypeId\": 1,\n  \"startDate\": \"2027-01-11\",\n  \"endDate\": \"2027-01-13\",\n  \"reason\": \"Family event\"\n}" },
+            "url": "{{baseUrl}}/api/requests"
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["if (pm.response.code === 201) pm.collectionVariables.set('requestId', pm.response.json().id);"] } }]
+        },
+        { "name": "My requests", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/requests/my?page=0&size=20", "host": ["{{baseUrl}}"], "path": ["api", "requests", "my"], "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "20" }, { "key": "status", "value": "PENDING", "disabled": true }] } } },
+        { "name": "Public requests", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/requests/public?from=2027-01-01&to=2027-01-31", "host": ["{{baseUrl}}"], "path": ["api", "requests", "public"], "query": [{ "key": "from", "value": "2027-01-01" }, { "key": "to", "value": "2027-01-31" }, { "key": "type", "value": "WFH", "disabled": true }, { "key": "status", "value": "APPROVED", "disabled": true }, { "key": "employee", "value": "alice", "disabled": true }] } } },
+        { "name": "Request details (authorized)", "request": { "method": "GET", "url": "{{baseUrl}}/api/requests/{{requestId}}" } },
+        {
+          "name": "Edit pending request",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"requestTypeId\": 2,\n  \"startDate\": \"2027-01-11\",\n  \"endDate\": \"2027-01-12\",\n  \"reason\": \"Updated reason\",\n  \"version\": 0\n}" },
+            "url": "{{baseUrl}}/api/requests/{{requestId}}"
+          }
+        },
+        { "name": "Cancel request", "request": { "method": "PATCH", "url": "{{baseUrl}}/api/requests/{{requestId}}/cancel" } },
+        { "name": "Request history", "request": { "method": "GET", "url": "{{baseUrl}}/api/requests/{{requestId}}/history" } },
+        { "name": "Dashboard summary", "request": { "method": "GET", "url": "{{baseUrl}}/api/requests/summary" } }
+      ]
+    },
+    {
+      "name": "Manager",
+      "item": [
+        { "name": "Assigned requests", "request": { "method": "GET", "url": "{{baseUrl}}/api/manager/requests" } },
+        { "name": "Pending requests", "request": { "method": "GET", "url": "{{baseUrl}}/api/manager/requests/pending" } },
+        {
+          "name": "Approve",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"comments\": \"Approved, enjoy!\"\n}" },
+            "url": "{{baseUrl}}/api/manager/requests/{{requestId}}/approve"
+          }
+        },
+        {
+          "name": "Reject",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"comments\": \"Release week, please choose other dates\"\n}" },
+            "url": "{{baseUrl}}/api/manager/requests/{{requestId}}/reject"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        { "name": "List", "request": { "method": "GET", "url": "{{baseUrl}}/api/notifications" } },
+        { "name": "Unread count", "request": { "method": "GET", "url": "{{baseUrl}}/api/notifications/unread-count" } },
+        { "name": "Mark read", "request": { "method": "PATCH", "url": "{{baseUrl}}/api/notifications/{{notificationId}}/read" } },
+        { "name": "Mark all read", "request": { "method": "PATCH", "url": "{{baseUrl}}/api/notifications/read-all" } }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        { "name": "List employees", "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/employees?search=" } },
+        {
+          "name": "Create employee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"employeeCode\": \"EMP100\",\n  \"name\": \"New Hire\",\n  \"email\": \"new.hire@example.com\",\n  \"password\": \"Welcome@123\",\n  \"managerId\": 3,\n  \"roles\": [\"EMPLOYEE\"]\n}" },
+            "url": "{{baseUrl}}/api/admin/employees"
+          }
+        },
+        {
+          "name": "Change manager",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"managerId\": 2\n}" },
+            "url": "{{baseUrl}}/api/admin/employees/4/manager"
+          }
+        },
+        {
+          "name": "Change roles",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"roles\": [\"EMPLOYEE\", \"MANAGER\"]\n}" },
+            "url": "{{baseUrl}}/api/admin/employees/4/roles"
+          }
+        },
+        {
+          "name": "Change status",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"active\": false\n}" },
+            "url": "{{baseUrl}}/api/admin/employees/5/status"
+          }
+        },
+        { "name": "Audit log (ADMIN/HR)", "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/audit-logs?action=&entityType=" } }
+      ]
+    }
+  ]
+}
