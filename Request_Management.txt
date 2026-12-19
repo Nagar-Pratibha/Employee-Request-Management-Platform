@@ -1,0 +1,1120 @@
+﻿Employee Request Management Platform
+Database Design & Entity Relationship Document
+Document Version: 2.0
+Status: Finalized for MVP
+Database: PostgreSQL
+Backend: Java + Spring Boot
+ORM: Spring Data JPA / Hibernate
+Database Migration: Flyway
+________________
+
+
+1. Introduction
+1.1 Purpose
+This document defines the database architecture and data model for the Employee Request Management Platform.
+The platform will allow employees to submit administrative requests, such as Leave and Work From Home (WFH), through a centralized application instead of relying entirely on email communication.
+Managers will review and approve or reject requests through a manager dashboard.
+The database must support:
+* Employee and manager relationships.
+* Hierarchical approval workflows.
+* Request creation and editing.
+* Approval and rejection records.
+* Public request visibility with private information protection.
+* Notifications and reminders.
+* Audit history.
+* Future extensibility.
+
+1.2 MVP Scope
+The initial version supports:
+1. Leave requests.
+2. Work From Home requests.
+3. Manager approval inside the platform.
+4. Hierarchical reporting relationships.
+5. Employee request editing while pending.
+6. Team-wide visibility of basic request information.
+7. Private request reasons and manager comments.
+8. Notifications and approval history.
+
+The following features are excluded from the MVP:
+* Document attachments.
+* Approval delegation.
+* Attendance corrections.
+* Late login and early logout requests.
+* Shift changes.
+* Comp-off requests.
+* Multi-stage approval workflows.
+________________
+
+
+2. Finalized Business Rules
+2.1 Employee Hierarchy
+Every employee can have a reporting manager.
+The relationship is maintained using a self-referencing manager_id column in the employees table.
+Example:
+Employee A → Manager B → Senior Manager C → Director D
+The system must support any number of management levels without hardcoding organizational levels.
+When an employee submits a request:
+1. The system identifies their current reporting manager.
+2. The manager is assigned as the request approver.
+3. The assigned approver is saved in the request record.
+4. The assigned approver remains unchanged even if the reporting relationship changes later.
+A manager submitting their own request must have their own reporting manager assigned as approver.
+An employee cannot approve their own request.
+
+2.2 Request Editing
+Employees can edit their own requests only when the request status is PENDING.
+Editable fields:
+* Request type.
+* Start date.
+* End date.
+* Reason.
+The following fields cannot be modified by employees:
+* Request ID.
+* Employee ID.
+* Assigned approver.
+* Request status.
+* Submission timestamp.
+Once a request is approved or rejected, it becomes read-only.
+If a request is cancelled, it also becomes read-only.
+Every important edit must be recorded in the audit log.
+
+2.3 Approval Rules
+Only the assigned manager can approve or reject a request.
+Approval delegation is not supported in the MVP.
+Approval conditions:
+* The request must be pending.
+* The authenticated manager must match the assigned approver.
+* The manager cannot be the request owner.
+* A request can receive only one final approval decision.
+* The decision must be recorded with the approver's identity and timestamp.
+Approval decisions cannot be silently overwritten.
+
+2.4 Request Visibility and Privacy
+All authenticated employees can view basic information about other employees' requests.
+Public information:
+* Employee name.
+* Request type.
+* Start date.
+* End date.
+* Request status.
+Private information:
+* Request reason.
+* Manager comments.
+* Attachments, when supported in the future.
+* Other sensitive request details.
+Private information is accessible only to the request owner, assigned approver, and explicitly authorized HR/Admin users according to company policy.
+The backend must enforce these restrictions.
+The frontend must never receive private fields and merely hide them using CSS.
+
+2.5 Attachments
+Attachments are excluded from the MVP.
+The database will not contain an attachment table initially.
+A future version can introduce attachment metadata and secure document storage without redesigning the core request tables.
+
+2.6 Approval Statuses
+The MVP supports:
+Status		Meaning
+PENDING		Waiting for manager decision
+APPROVED	Manager approved the request
+REJECTED	Manager rejected the request
+CANCELLED	Request was cancelled
+
+No automatic approval will happen if the manager does not respond.
+________________
+
+
+3. Technical Architecture
+3.1 Technology Stack
+Component		Technology
+Frontend		Next.js + TypeScript
+Backend			Java + Spring Boot
+API			REST
+Database		PostgreSQL
+ORM			Spring Data JPA
+Migration		Flyway
+Security		Spring Security
+Validation		Jakarta Bean Validation
+Testing			JUnit 5 + Mockito
+API Testing		Postman
+Containerization	Docker
+Deployment		Company-approved infrastructure
+
+3.2 Database Design Approach
+Use a normalized relational database design.
+The database should maintain clear separation between:
+* Employee information.
+* Roles and permissions.
+* Request information.
+* Approval decisions.
+* Notifications.
+* Audit records.
+The MVP uses a modular monolith architecture rather than microservices.
+________________
+
+
+4. Entity Relationship Diagram
+The following diagram represents the finalized MVP database.
+erDiagram
+    EMPLOYEES {
+        BIGINT id PK
+        VARCHAR employee_code UK
+        VARCHAR name
+        VARCHAR email UK
+        BIGINT manager_id FK
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+
+    ROLES {
+        BIGINT id PK
+        VARCHAR name UK
+    }
+
+
+    EMPLOYEE_ROLES {
+        BIGINT employee_id PK, FK
+        BIGINT role_id PK, FK
+    }
+
+
+    REQUEST_TYPES {
+        BIGINT id PK
+        VARCHAR code UK
+        VARCHAR name
+        BOOLEAN is_active
+    }
+
+
+    EMPLOYEE_REQUESTS {
+        BIGINT id PK
+        BIGINT employee_id FK
+        BIGINT request_type_id FK
+        BIGINT assigned_approver_id FK
+        DATE start_date
+        DATE end_date
+        TEXT reason
+        VARCHAR status
+        BIGINT version
+        TIMESTAMPTZ submitted_at
+        TIMESTAMPTZ updated_at
+    }
+
+
+    APPROVAL_HISTORY {
+        BIGINT id PK
+        BIGINT request_id FK, UK
+        BIGINT approver_id FK
+        VARCHAR decision
+        TEXT comments
+        TIMESTAMPTZ decided_at
+    }
+
+
+    NOTIFICATIONS {
+        BIGINT id PK
+        BIGINT user_id FK
+        BIGINT request_id FK
+        VARCHAR message
+        VARCHAR notification_type
+        BOOLEAN is_read
+        TIMESTAMPTZ created_at
+    }
+
+
+    AUDIT_LOGS {
+        BIGINT id PK
+        BIGINT actor_id FK
+        VARCHAR action
+        VARCHAR entity_type
+        BIGINT entity_id
+        JSONB metadata
+        TIMESTAMPTZ created_at
+    }
+
+
+    NOTIFICATION_OUTBOX {
+        BIGINT id PK
+        VARCHAR event_type
+        JSONB payload
+        VARCHAR delivery_status
+        INT retry_count
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ processed_at
+    }
+
+
+    EMPLOYEES ||--o{ EMPLOYEES : manages
+    EMPLOYEES ||--o{ EMPLOYEE_ROLES : has
+    ROLES ||--o{ EMPLOYEE_ROLES : assigned
+    EMPLOYEES ||--o{ EMPLOYEE_REQUESTS : submits
+    EMPLOYEES ||--o{ EMPLOYEE_REQUESTS : approves
+    REQUEST_TYPES ||--o{ EMPLOYEE_REQUESTS : categorizes
+    EMPLOYEE_REQUESTS ||--o| APPROVAL_HISTORY : receives_decision
+    EMPLOYEES ||--o{ APPROVAL_HISTORY : decides
+    EMPLOYEES ||--o{ NOTIFICATIONS : receives
+    EMPLOYEE_REQUESTS o|--o{ NOTIFICATIONS : generates
+    EMPLOYEES ||--o{ AUDIT_LOGS : performs
+
+________________
+5. Database Tables
+The MVP contains nine tables.
+5.1 Employees
+Purpose: Stores employee information and organizational hierarchy.
+Column		Data Type	Constraint		Description
+id		BIGINT		Primary Key		Unique employee identifier
+employee_code	VARCHAR(50)	Unique, Not Null	Company employee ID
+name		VARCHAR(150)	Not Null		Employee name
+email		VARCHAR(255)	Unique, Not Null	Employee email
+manager_id	BIGINT	Foreign Key			Reporting manager
+is_active	BOOLEAN	Default TRUE			Employee active status
+created_at	TIMESTAMPTZ	Not Null		Creation timestamp
+updated_at	TIMESTAMPTZ	Not Null		Last update timestamp	
+
+Important Design Decision
+manager_id references employees.id.
+
+This creates a self-referencing relationship.
+Example:
+Employee		Manager
+Employee A		Manager B
+Manager B		Senior Manager C
+Senior Manager C	Director D
+Director D		NULL
+
+This supports an unlimited number of organizational levels in principle.
+The application should prevent circular reporting relationships.
+
+5.2 Roles
+Purpose: Stores the roles available in the application.
+Column	Data Type	Constraint
+id	BIGINT		Primary Key
+name	VARCHAR(50)	Unique, Not Null
+
+Initial roles:
+* EMPLOYEE
+* MANAGER
+* HR
+* ADMIN
+
+5.3 Employee Roles
+Purpose: Maps employees to their assigned roles.
+Column		Data Type	Constraint
+employee_id	BIGINT		Primary Key, Foreign Key
+role_id		BIGINT		Primary Key, Foreign Key
+
+The composite primary key is:
+(employee_id, role_id)
+An employee can have multiple roles.
+For example, a manager can have both EMPLOYEE and MANAGER roles.
+
+5.4 Request Types
+Purpose: Maintains supported request categories.
+Column		Data Type	Constraint
+id		BIGINT		Primary Key
+code		VARCHAR(30)	Unique, Not Null
+name		VARCHAR(100)	Not Null
+is_active	BOOLEAN		Default TRUE
+
+Initial records:
+ID	Code	Name
+1	LEAVE	Leave
+2	WFH	Work From Home
+A separate table makes it easier to add request categories in future versions.
+
+5.5 Employee Requests
+Purpose: Stores all employee requests and their current status.
+This is the central table of the application.
+Column		Data Type	Constraint	Description
+id			BIGINT		Primary Key	Request ID
+employee_id		BIGINT		Foreign Key	Request owner
+request_type_id		BIGINT		Foreign Key	Leave or WFH
+assigned_approver_id	BIGINT		Foreign Key	Assigned manager
+start_date		DATE		Not Null	Request start date
+end_date		DATE		Not Null	Request end date
+reason			TEXT		Nullable	Private reason
+status			VARCHAR(30)	Default PENDING	Current status
+version			BIGINT		Default 0	Optimistic locking
+submitted_at		TIMESTAMPTZ	Not Null	Submission time
+updated_at		TIMESTAMPTZ	Not Null	Last update
+
+Request Status Values
+* PENDING
+* APPROVED
+* REJECTED
+* CANCELLED
+Important Design Decision: Assigned Approver
+The assigned_approver_id is saved when the request is submitted.
+Example:
+1. Employee A reports to Manager B.
+2. Employee A submits a leave request.
+3. Manager B becomes the assigned approver.
+4. Later, Employee A moves to Manager C.
+5. The existing request remains assigned to Manager B.
+New requests will use the updated reporting relationship.
+Version Column
+The version field supports optimistic locking.
+It prevents conflicting changes when multiple users try to update the same request.
+
+5.6 Approval History
+Purpose: Maintains the official approval decision record.
+Column		Data Type	Constraint
+id		BIGINT		Primary Key
+request_id	BIGINT		Unique Foreign Key
+approver_id	BIGINT		Foreign Key
+decision	VARCHAR(30)	Not Null
+comments	TEXT		Nullable
+decided_at	TIMESTAMPTZ	Not Null
+
+Supported decisions:
+* APPROVED
+* REJECTED
+The unique constraint on request_id ensures only one final decision per request in the MVP.
+The application must also ensure that approval records cannot be silently changed or deleted.
+
+5.7 Notifications
+Purpose: Stores notifications for employees and managers.
+Column			Data Type	Constraint
+id			BIGINT		Primary Key
+user_id			BIGINT		Foreign Key
+request_id		BIGINT		Foreign Key
+message			TEXT		Not Null
+notification_type	VARCHAR(50)	Not Null
+is_read			BOOLEAN		Default FALSE
+created_at		TIMESTAMPTZ	Not Null
+
+Example notification types:
+* NEW_REQUEST
+* REQUEST_APPROVED
+* REQUEST_REJECTED
+* REQUEST_CANCELLED
+* PENDING_REMINDER
+
+5.8 Audit Logs
+Purpose: Records important actions performed in the application.
+Column		Data Type	Constraint
+id		BIGINT		Primary Key
+actor_id	BIGINT		Foreign Key
+action		VARCHAR(100)	Not Null
+entity_type	VARCHAR(100)	Not Null
+entity_id	BIGINT		Nullable
+metadata	JSONB		Nullable
+created_at	TIMESTAMPTZ	Not Null
+
+Example actions:
+* REQUEST_CREATED
+* REQUEST_UPDATED
+* REQUEST_CANCELLED
+* REQUEST_APPROVED
+* REQUEST_REJECTED
+* EMPLOYEE_MANAGER_CHANGED
+Audit records should be append-only through normal application operations.
+Sensitive reason text and private comments should not be copied into broadly accessible audit metadata.
+
+5.9 Notification Outbox
+Purpose: Provides reliable notification processing.
+Column		Data Type	Constraint
+id		BIGINT		Primary Key
+event_type	VARCHAR(100)	Not Null
+payload		JSONB		Not Null
+delivery_status	VARCHAR(30)	Default PENDING
+retry_count	INT		Default 0
+created_at	TIMESTAMPTZ	Not Null
+processed_at	TIMESTAMPTZ	Nullable
+
+Supported delivery statuses:
+* PENDING
+* PROCESSING
+* SENT
+* FAILED
+The outbox pattern prevents notification events from being lost when notification processing fails.
+________________
+
+
+6. Database Relationships
+Parent Table		Child Table		Relationship		Description
+Employees		Employees		One-to-Many		One manager can manage many employees
+Employees		Employee Roles		One-to-Many		Employee can have multiple role assignments
+Roles			Employee Roles		One-to-Many		One role can belong to multiple employees
+Employees		Employee Requests	One-to-Many		Employee can submit multiple requests
+Employees		Employee Requests	One-to-Many		Manager can be assigned multiple requests
+Request Types		Employee Requests	One-to-Many		One request type can be used by many requests
+Employee Requests	Approval History	One-to-One optional	One final decision per request
+Employees		Approval History	One-to-Many		Manager can decide multiple requests
+Employees		Notifications		One-to-Many		Employee can receive multiple notifications
+Employee Requests	Notifications		One-to-Many		Request can generate multiple notifications
+Employees		Audit Logs		One-to-Many		Employee can perform multiple actions
+	________________
+
+
+7. Complete PostgreSQL SQL Schema
+The following SQL creates the nine MVP tables, their constraints, indexes, and initial reference data.
+-- =========================================
+-- 1. EMPLOYEES
+-- =========================================
+
+
+CREATE TABLE employees (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    employee_code VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+
+
+    manager_id BIGINT REFERENCES employees(id)
+        ON DELETE RESTRICT,
+
+
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+
+    CONSTRAINT chk_employee_not_own_manager
+        CHECK (manager_id IS NULL OR manager_id <> id)
+);
+
+
+CREATE INDEX idx_employees_manager
+    ON employees(manager_id);
+
+
+
+
+-- =========================================
+-- 2. ROLES
+-- =========================================
+
+
+CREATE TABLE roles (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(50) NOT NULL UNIQUE
+);
+
+
+CREATE TABLE employee_roles (
+    employee_id BIGINT NOT NULL REFERENCES employees(id),
+    role_id BIGINT NOT NULL REFERENCES roles(id),
+
+
+    PRIMARY KEY (employee_id, role_id)
+);
+
+
+
+
+-- =========================================
+-- 3. REQUEST TYPES
+-- =========================================
+
+
+CREATE TABLE request_types (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code VARCHAR(30) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+
+
+
+-- =========================================
+-- 4. EMPLOYEE REQUESTS
+-- =========================================
+
+
+CREATE TABLE employee_requests (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+
+    employee_id BIGINT NOT NULL REFERENCES employees(id),
+    request_type_id BIGINT NOT NULL REFERENCES request_types(id),
+
+
+    assigned_approver_id BIGINT NOT NULL REFERENCES employees(id),
+
+
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+
+
+    reason TEXT,
+
+
+    status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+
+
+    version BIGINT NOT NULL DEFAULT 0,
+
+
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+
+    CONSTRAINT chk_request_dates
+        CHECK (end_date >= start_date),
+
+
+    CONSTRAINT chk_request_status
+        CHECK (status IN (
+            'PENDING',
+            'APPROVED',
+            'REJECTED',
+            'CANCELLED'
+        )),
+
+
+    CONSTRAINT chk_request_not_self_approved
+        CHECK (employee_id <> assigned_approver_id)
+);
+
+
+CREATE INDEX idx_requests_employee
+    ON employee_requests(employee_id, submitted_at DESC);
+
+
+CREATE INDEX idx_requests_approver_status
+    ON employee_requests(assigned_approver_id, status);
+
+
+CREATE INDEX idx_requests_dates
+    ON employee_requests(start_date, end_date);
+
+
+
+
+-- =========================================
+-- 5. APPROVAL HISTORY
+-- =========================================
+
+
+CREATE TABLE approval_history (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+
+    request_id BIGINT NOT NULL UNIQUE
+        REFERENCES employee_requests(id),
+
+
+    approver_id BIGINT NOT NULL REFERENCES employees(id),
+
+
+    decision VARCHAR(30) NOT NULL,
+    comments TEXT,
+
+
+    decided_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+
+    CONSTRAINT chk_approval_decision
+        CHECK (decision IN ('APPROVED', 'REJECTED'))
+);
+
+
+CREATE INDEX idx_approval_history_approver
+    ON approval_history(approver_id, decided_at DESC);
+
+
+
+
+-- =========================================
+-- 6. NOTIFICATIONS
+-- =========================================
+
+
+CREATE TABLE notifications (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+
+    user_id BIGINT NOT NULL REFERENCES employees(id),
+    request_id BIGINT REFERENCES employee_requests(id),
+
+
+    message TEXT NOT NULL,
+    notification_type VARCHAR(50) NOT NULL,
+
+
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE INDEX idx_notifications_user
+    ON notifications(user_id, is_read, created_at DESC);
+
+
+
+
+-- =========================================
+-- 7. AUDIT LOGS
+-- =========================================
+
+
+CREATE TABLE audit_logs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+
+    actor_id BIGINT REFERENCES employees(id),
+
+
+    action VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(100) NOT NULL,
+    entity_id BIGINT,
+
+
+    metadata JSONB,
+
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE INDEX idx_audit_entity
+    ON audit_logs(entity_type, entity_id);
+
+
+CREATE INDEX idx_audit_actor
+    ON audit_logs(actor_id, created_at DESC);
+
+
+
+
+-- =========================================
+-- 8. NOTIFICATION OUTBOX
+-- =========================================
+
+
+CREATE TABLE notification_outbox (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+
+    event_type VARCHAR(100) NOT NULL,
+    payload JSONB NOT NULL,
+
+
+    delivery_status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+    retry_count INT NOT NULL DEFAULT 0,
+
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processed_at TIMESTAMPTZ,
+
+
+    CONSTRAINT chk_outbox_status
+        CHECK (delivery_status IN (
+            'PENDING',
+            'PROCESSING',
+            'SENT',
+            'FAILED'
+        )),
+
+
+    CONSTRAINT chk_outbox_retry_count
+        CHECK (retry_count >= 0)
+);
+
+
+CREATE INDEX idx_outbox_pending
+    ON notification_outbox(created_at)
+    WHERE delivery_status = 'PENDING';
+
+
+
+-- =========================================
+-- 9. INITIAL REFERENCE DATA
+-- =========================================
+
+INSERT INTO roles (name) VALUES
+('EMPLOYEE'),
+('MANAGER'),
+('HR'),
+('ADMIN');
+
+
+INSERT INTO request_types (code, name) VALUES
+('LEAVE', 'Leave'),
+('WFH', 'Work From Home');
+
+________________
+8. Important Database Constraints and Rules
+8.1 Request Editing Query
+The backend must verify request ownership and pending status before allowing an update.
+UPDATE employee_requests
+SET
+    request_type_id = :requestTypeId,
+    start_date = :startDate,
+    end_date = :endDate,
+    reason = :reason,
+    updated_at = CURRENT_TIMESTAMP,
+    version = version + 1
+WHERE id = :requestId
+  AND employee_id = :authenticatedEmployeeId
+  AND status = 'PENDING'
+  AND version = :expectedVersion;
+The assigned approver is deliberately excluded from the update.
+If zero rows are updated, the backend must return an appropriate error.
+
+8.2 Approval Query
+Approval must be restricted to the assigned manager.
+UPDATE employee_requests
+SET
+    status = 'APPROVED',
+    updated_at = CURRENT_TIMESTAMP,
+    version = version + 1
+WHERE id = :requestId
+  AND assigned_approver_id = :authenticatedApproverId
+  AND status = 'PENDING';
+The application must verify that exactly one row was updated before inserting approval history.
+The request status update, approval-history insert, audit-log insert, and outbox insert must happen in one database transaction.
+
+8.3 Rejection Query
+UPDATE employee_requests
+SET
+    status = 'REJECTED',
+    updated_at = CURRENT_TIMESTAMP,
+    version = version + 1
+WHERE id = :requestId
+  AND assigned_approver_id = :authenticatedApproverId
+  AND status = 'PENDING';
+The rejection decision and comments are recorded in approval history.
+
+8.4 Cancellation
+An employee can cancel their own eligible pending request.
+The backend must verify ownership and current status.
+The cancellation should also be recorded in audit history.
+________________
+
+
+9. Access Control Matrix
+User		Read Public Requests	Read Own Private Details	Read Assigned Private Details	Submit	Edit Own Pending	Approve/Reject
+Employee	Yes			Yes				No				Yes	Yes			No
+Manager		Yes			Yes				Yes				Yes	Yes			Assigned only
+HR		Yes			According to authorization	According to authorization	According to authorization	According to authorization		According to authorization
+Admin		According to authorization	According to authorization	According to authorization	No default permission	No default permission	No default permission	All permissions must be checked on the backend.
+
+Use separate response DTOs:
+PublicRequestDTO
+* Employee name.
+* Request type.
+* Start date.
+* End date.
+* Status.
+PrivateRequestDTO
+* Request ID.
+* Employee information.
+* Request type.
+* Start date.
+* End date.
+* Reason.
+* Status.
+* Assigned approver.
+* Submission timestamp.
+Manager comments should be returned only to authorized users.
+________________
+
+
+10. API Endpoint Design
+Authentication
+Method	Endpoint				Purpose
+POST	/api/auth/login				Authenticate user
+POST	/api/auth/logout			End session
+GET	/api/auth/me				Get authenticated user
+
+Employee
+Method	Endpoint				Purpose
+GET	/api/employees/me			Get own profile
+GET	/api/employees/team			Get team information
+
+Requests
+Method	Endpoint				Purpose
+POST	/api/requests				Submit request
+GET	/api/requests/my			View own requests
+GET	/api/requests/public			View public request details
+GET	/api/requests/{id}			View authorized request details
+PUT	/api/requests/{id}			Edit own pending request
+PATCH	/api/requests/{id}/cancel		Cancel eligible request
+GET	/api/requests/{id}/history		View authorized history
+
+Manager
+Method	Endpoint				Purpose
+GET	/api/manager/requests			View assigned requests
+GET	/api/manager/requests/pending		View pending requests
+POST	/api/manager/requests/{id}/approve	Approve request
+POST	/api/manager/requests/{id}/reject	Reject request
+
+Notifications
+Method	Endpoint			Purpose
+GET	/api/notifications		View notifications
+PATCH	/api/notifications/{id}/read	Mark notification as read
+	________________
+
+
+11. Notification and Approval Reliability
+The platform must ensure that approval decisions are not lost even when notification processing fails.
+When a manager approves a request, the application performs these operations in a single transaction:
+1. Verify manager authorization.
+2. Verify request is pending.
+3. Update request status.
+4. Insert approval-history record.
+5. Insert audit-log record.
+6. Insert notification event into the outbox.
+A background worker processes pending outbox records.
+If notification delivery fails, the system retries according to a configured retry policy.
+The approval decision remains committed even if notification delivery fails.
+Reminder timing should be configurable. Pending requests must never be automatically approved due to manager inactivity.
+________________
+
+
+12. Spring Boot Entity Structure
+Suggested backend package structure:
+com.example.employeeplatform
+│
+├── employee
+│   ├── entity
+│   ├── repository
+│   ├── service
+│   ├── controller
+│   └── dto
+│
+├── request
+│   ├── entity
+│   ├── repository
+│   ├── service
+│   ├── controller
+│   ├── dto
+│   └── enums
+│
+├── approval
+│   ├── entity
+│   ├── repository
+│   ├── service
+│   └── controller
+│
+├── notification
+│   ├── entity
+│   ├── repository
+│   ├── service
+│   └── scheduler
+│
+├── audit
+│   ├── entity
+│   ├── repository
+│   └── service
+│
+├── security
+│
+└── config
+
+12.1 EmployeeRequest Entity
+@Entity
+@Table(name = "employee_requests")
+public class EmployeeRequest {
+
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "employee_id", nullable = false)
+    private Employee employee;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "request_type_id", nullable = false)
+    private RequestType requestType;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_approver_id", nullable = false)
+    private Employee assignedApprover;
+
+
+    private LocalDate startDate;
+
+
+    private LocalDate endDate;
+
+
+    private String reason;
+
+
+    @Enumerated(EnumType.STRING)
+    private RequestStatus status;
+
+
+    @Version
+    private Long version;
+}
+
+12.2 RequestStatus Enum
+public enum RequestStatus {
+    PENDING,
+    APPROVED,
+    REJECTED,
+    CANCELLED
+}
+Use @Transactional for request submission, editing, cancellation, approval and rejection workflows.
+Use @Version for optimistic locking.
+________________
+
+
+13. Flyway Migration Structure
+Do not use Hibernate automatic schema updates in production.
+Use Flyway to manage schema versions.
+Suggested structure:
+src/main/resources/
+└── db/
+    └── migration/
+        ├── V1__create_employees_and_roles.sql
+        ├── V2__create_request_types.sql
+        ├── V3__create_employee_requests.sql
+        ├── V4__create_approval_history.sql
+        ├── V5__create_notifications.sql
+        ├── V6__create_audit_logs.sql
+        └── V7__create_notification_outbox.sql
+Each migration should be committed to Git.
+Never modify an already-applied production migration. Add a new versioned migration for future schema changes.
+________________
+
+
+14. Database Testing Scenarios
+The following scenarios should be covered through integration tests.
+Scenario					Expected Result
+Employee submits Leave request			Request created as PENDING
+Employee submits WFH request			Request created as PENDING
+Employee has no manager				Submission rejected with clear validation error
+Manager submits own request			Assigned to their manager
+Employee edits own pending request		Update successful
+Employee edits approved request			Rejected
+Employee edits another employee's request	Forbidden
+Employee changes assigned approver		Rejected
+Assigned manager approves request		Approval successful
+Unassigned manager approves request		Forbidden
+Employee approves own request			Forbidden
+Two approval attempts happen simultaneously	Only one succeeds
+Request is approved				Approval history created
+Request is rejected				Rejection history created
+Manager changes after submission		Existing assigned approver remains unchanged
+Other employee views public request		Private reason is not returned
+Unauthorized user reads manager comments	Access denied
+Notification delivery fails			Outbox event remains available for retry
+Employee tries to modify audit history		Operation denied
+________________
+
+
+15. Security and Data Integrity Recommendations
+1. Use Spring Security for authentication.
+2. Use server-side authorization for all request operations.
+3. Never trust employee IDs or approver IDs supplied by the frontend.
+4. Derive the authenticated employee identity from the security context.
+5. Validate reporting hierarchy before assigning an approver.
+6. Prevent circular manager relationships.
+7. Keep approval history and audit logs protected from modification.
+8. Use transactions for approval workflows.
+9. Use optimistic locking for concurrent updates.
+10. Restrict database access through application-specific credentials.
+11. Encrypt sensitive data in transit and protect backups.
+12. Do not expose private fields through public API responses.
+13. Use pagination for public request and manager dashboards.
+14. Define retention and deletion policies with HR/IT before production deployment.
+________________
+
+
+16. Future Database Extensions
+The database is designed to allow future features without rebuilding its core.
+Future Feature			Possible Database Extension
+Document attachments		request_attachments
+Approval delegation		approval_delegations
+Multiple approval levels	approval_steps
+Attendance correction		attendance_requests
+Shift changes			shift_requests
+Comp-off			comp_off_requests
+HRMS integration		Integration mapping tables
+SSO				Identity-provider mapping
+Advanced reminders		Reminder configuration table
+These features should be introduced only when their business requirements are finalized.
+________________
+
+
+17. Implementation Roadmap
+Phase 1: Database Foundation
+* Create Spring Boot project.
+* Configure PostgreSQL.
+* Configure Flyway.
+* Create initial database migrations.
+* Verify table relationships.
+* Add initial roles and request types.
+Phase 2: Employee Management
+* Implement Employee entity.
+* Implement EmployeeRepository.
+* Implement employee-to-manager relationships.
+* Implement employee profile APIs.
+* Validate organizational hierarchy.
+Phase 3: Request Management
+* Implement RequestType and EmployeeRequest entities.
+* Implement request creation.
+* Implement request retrieval.
+* Implement pending-request editing.
+* Implement request cancellation.
+Phase 4: Approval Workflow
+* Implement ApprovalHistory.
+* Implement manager pending-request dashboard APIs.
+* Implement approve/reject operations.
+* Add transactional processing.
+* Add optimistic locking.
+Phase 5: Security and Privacy
+* Implement authentication.
+* Implement RBAC.
+* Implement resource-level authorization.
+* Implement public and private DTOs.
+* Test field-level privacy.
+Phase 6: Notifications and Audit
+* Implement Notifications.
+* Implement AuditLogs.
+* Implement NotificationOutbox.
+* Add background notification processing.
+* Add pending-request reminders.
+Phase 7: Testing and Deployment
+* Unit testing.
+* Database integration testing.
+* API authorization testing.
+* Concurrency testing.
+* Security review.
+* Docker deployment.
+* HR/IT approval before official adoption.
+________________
+
+
+18. Final Database Summary
+Item				Final MVP Design
+Database			PostgreSQL
+Number of tables		9
+Request types			Leave, WFH
+Employee hierarchy		Self-referencing manager relationship
+Approval model			Single assigned manager
+Approval delegation		Not supported
+Request editing			Own pending requests only
+Attachments			Future enhancement
+Approval history		Separate table
+Audit logging			Supported
+Notifications			In-app notification records
+Notification reliability	Transactional outbox
+Concurrent updates		Optimistic locking
+Privacy				Public and private DTOs
+Migration management		Flyway
+
+19. Final Design Decision
+The Employee Request Management Platform will use a normalized PostgreSQL database with nine core tables and a hierarchical employee reporting structure.
+Every request will retain its original assigned approver, support editing only while pending, and maintain an official approval history.
+All employees can view basic request information for work coordination, while private reasons and manager comments remain restricted to authorized users.
+Attachments and approval delegation are intentionally excluded from the MVP.
+The design prioritizes data integrity, privacy, traceability, maintainability and future extensibility.
+Document Status: Finalized – Database Design for MVP.
+Note: The platform must receive the necessary company HR/IT authorization before its records replace existing official email-based approval processes.

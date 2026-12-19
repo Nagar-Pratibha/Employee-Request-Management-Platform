@@ -1,0 +1,75 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: ${SESSION_TIMEOUT:30m}
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SECURE_COOKIES:false}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: employee-request-platform
+  datasource:
+    # Use an application-specific database account (design doc 15.10), never a superuser.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/employee_requests}
+    username: ${DB_USERNAME:erm_app}
+    password: ${DB_PASSWORD:erm_app_password}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only validates it (design doc 13).
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    deserialization:
+      # Rejects attempts to send non-editable fields (employeeId, assignedApproverId, status...).
+      fail-on-unknown-properties: true
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  access:
+    # Roles authorized by company policy to read private request details (reason, comments,
+    # history) in addition to the owner and the assigned approver. ADMIN has no default access.
+    private-detail-roles: ${PRIVATE_DETAIL_ROLES:HR}
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:5000}
+    batch-size: ${OUTBOX_BATCH_SIZE:50}
+    max-retries: ${OUTBOX_MAX_RETRIES:5}
+  reminder:
+    enabled: ${REMINDER_ENABLED:true}
+    check-interval-ms: ${REMINDER_CHECK_INTERVAL_MS:3600000}
+    initial-delay-ms: ${REMINDER_INITIAL_DELAY_MS:60000}
+    # A PENDING request older than this triggers a reminder to its approver...
+    pending-after: ${REMINDER_PENDING_AFTER:48h}
+    # ...repeated at most once per this interval. Requests are never auto-approved.
+    repeat-interval: ${REMINDER_REPEAT_INTERVAL:24h}
+  security:
+    secure-cookies: ${SECURE_COOKIES:false}
+
+logging:
+  level:
+    root: INFO
+    com.example.employeeplatform: INFO
