@@ -60,17 +60,48 @@ DB_URL=jdbc:postgresql://localhost:5432/employee_requests DB_USERNAME=erm_app DB
 SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 ```
 
-### Demo accounts (`demo` profile only, password `REDACTED_DEMO_PASSWORD`)
+### Demo data (`demo` profile only, every password is `REDACTED_DEMO_PASSWORD`)
+
+The demo seeder (`config/DemoDataSeeder.java`) creates 21 employees and 28 requests. Dates are relative to today, so the data always looks current. Every request has the matching approval history, audit entries and notifications.
 
 ```
-Diana Director  diana.director@example.com   MANAGER          (top of hierarchy)
-└─ Sam Senior    sam.senior@example.com       MANAGER
-   └─ Mia Manager mia.manager@example.com     MANAGER
-      ├─ Alice    alice.employee@example.com  EMPLOYEE
-      └─ Bob      bob.employee@example.com    EMPLOYEE
-Hana HR          hana.hr@example.com          HR      (reports to Diana)
-Adam Admin       adam.admin@example.com       ADMIN   (no manager)
+Diana Director   diana.director@example.com   MANAGER   top of hierarchy
+├─ Sam Senior     sam.senior@example.com       MANAGER   Head of Engineering
+│  ├─ Mia Manager  mia.manager@example.com     MANAGER   team: Alice, Bob, Priya, Rahul, Chen
+│  └─ Omar Khan    omar.khan@example.com       MANAGER   team: Sofia, Liam, Aisha
+├─ Nina Rossi     nina.rossi@example.com       MANAGER   Operations: Karan, Emma, Yuki, Tom
+├─ Hana HR        hana.hr@example.com          HR
+└─ Grace Lee      grace.lee@example.com        HR
+Adam Admin        adam.admin@example.com       ADMIN     no manager
+Victor Newman     victor.newman@example.com    EMPLOYEE  new joiner, no manager yet
 ```
+
+Other employees log in as `firstname.lastname@example.com`, for example `alice.employee@`, `bob.employee@`, `priya.sharma@`, `rahul.verma@`, `chen.wei@`, `sofia.garcia@`, `liam.brown@`, `aisha.patel@`, `karan.mehta@`, `emma.wilson@` and `yuki.tanaka@`.
+
+What the data includes:
+
+| Scenario | Where to see it |
+|---|---|
+| Pending approvals, some edited, some several days old (reminders fire) | Mia, Omar, Nina, Sam, Diana → **Approvals** |
+| People away or working from home today | Dashboard → *Away or remote today* |
+| Approved, rejected (with comments) and cancelled history | Alice, Rahul, Karan → **My requests** |
+| Re-org: Chen moved from Omar to Mia, and his old request still shows Omar as approver | Chen → **My requests**; Admin → **Audit log** |
+| An employee with no manager cannot submit a request | Victor → **New request** |
+| An inactive account cannot log in | `tom.former@example.com` |
+| Private reasons are hidden from colleagues | Bob → **Team calendar** vs. Mia → request details |
+
+The seeder runs only when the `employees` table is empty. To start over with fresh demo data:
+
+```powershell
+# PowerShell
+$env:DEMO_RESET="true"; .\mvnw.cmd spring-boot:test-run; Remove-Item Env:DEMO_RESET
+```
+```bash
+# bash / Git Bash
+DEMO_RESET=true ./mvnw spring-boot:test-run
+```
+
+With Docker, run `docker compose down -v` to delete the database volume.
 
 Try this: sign in as Alice and submit a leave request. Sign in as Bob and check the team calendar: Bob sees the dates but not the reason. Sign in as Mia and approve it. Then sign in as Alice again and read the notification.
 
