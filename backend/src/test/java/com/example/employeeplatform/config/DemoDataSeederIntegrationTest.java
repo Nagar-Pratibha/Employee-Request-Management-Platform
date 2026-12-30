@@ -17,10 +17,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 /** The demo dataset must be internally consistent and usable for logging in. */
 @ActiveProfiles({"test", "demo"})
+@TestPropertySource(properties = "app.demo.password=" + DemoDataSeederIntegrationTest.DEMO_PASSWORD)
 class DemoDataSeederIntegrationTest extends IntegrationTestBase {
+
+    static final String DEMO_PASSWORD = "Demo-Test@123";
 
     @Autowired
     private DemoDataSeeder seeder;
@@ -100,13 +104,13 @@ class DemoDataSeederIntegrationTest extends IntegrationTestBase {
         for (String email : List.of("adam.admin@example.com", "alice.employee@example.com",
                 "mia.manager@example.com", "hana.hr@example.com", "victor.newman@example.com")) {
             mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                            .content(body(Map.of("email", email, "password", DemoDataSeeder.DEMO_PASSWORD))))
+                            .content(body(Map.of("email", email, "password", DEMO_PASSWORD))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.email").value(email));
         }
         mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("email", "tom.former@example.com",
-                                "password", DemoDataSeeder.DEMO_PASSWORD))))
+                                "password", DEMO_PASSWORD))))
                 .andExpect(status().isUnauthorized());
     }
 

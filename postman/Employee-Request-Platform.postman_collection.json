@@ -1,14 +1,14 @@
 {
   "info": {
     "name": "Employee Request Management Platform",
-    "description": "MVP REST API (design doc section 10). Run 'Auth / CSRF token' first, then 'Login'. The collection stores the XSRF token automatically; the session cookie is kept by Postman's cookie jar. Demo accounts (demo profile) use password REDACTED_DEMO_PASSWORD.",
+    "description": "MVP REST API (design doc section 10). Run 'Auth / CSRF token' first, then 'Login'. The collection stores the XSRF token automatically; the session cookie is kept by Postman's cookie jar. Set the email and password collection variables to an existing account (with the demo profile: any demo account and your DEMO_PASSWORD). Do not save real credentials in an exported collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8080" },
     { "key": "xsrf", "value": "" },
     { "key": "email", "value": "alice.employee@example.com" },
-    { "key": "password", "value": "REDACTED_DEMO_PASSWORD" },
+    { "key": "password", "value": "" },
     { "key": "requestId", "value": "1" },
     { "key": "notificationId", "value": "1" }
   ],
@@ -134,7 +134,7 @@
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"employeeCode\": \"EMP100\",\n  \"name\": \"New Hire\",\n  \"email\": \"new.hire@example.com\",\n  \"password\": \"Welcome@123\",\n  \"managerId\": 3,\n  \"roles\": [\"EMPLOYEE\"]\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"employeeCode\": \"EMP100\",\n  \"name\": \"New Hire\",\n  \"email\": \"new.hire@example.com\",\n  \"password\": \"<choose-a-password>\",\n  \"managerId\": 3,\n  \"roles\": [\"EMPLOYEE\"]\n}" },
             "url": "{{baseUrl}}/api/admin/employees"
           }
         },

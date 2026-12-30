@@ -16,9 +16,10 @@ spring:
     name: employee-request-platform
   datasource:
     # Use an application-specific database account (design doc 15.10), never a superuser.
+    # DB_PASSWORD has no default on purpose: the app refuses to start without it.
     url: ${DB_URL:jdbc:postgresql://localhost:5432/employee_requests}
     username: ${DB_USERNAME:erm_app}
-    password: ${DB_PASSWORD:REDACTED_DB_PASSWORD}
+    password: ${DB_PASSWORD}
   jpa:
     open-in-view: false
     hibernate:
@@ -68,6 +69,15 @@ app:
     repeat-interval: ${REMINDER_REPEAT_INTERVAL:24h}
   security:
     secure-cookies: ${SECURE_COOKIES:false}
+  # First administrator for a fresh production database (ignored once any employee exists).
+  bootstrap:
+    admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    admin-name: ${BOOTSTRAP_ADMIN_NAME:Administrator}
+    admin-employee-code: ${BOOTSTRAP_ADMIN_EMPLOYEE_CODE:ADMIN001}
+  # Password for every account created by the "demo" profile. Never enable "demo" in production.
+  demo:
+    password: ${DEMO_PASSWORD:}
 
 logging:
   level:

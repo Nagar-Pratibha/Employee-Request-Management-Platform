@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -41,6 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Seeds a realistic demo organisation with request history when the {@code demo} profile is
  * active and the employees table is empty. Never enable this profile in production.
+ *
+ * <p>All demo accounts share the password given in {@code app.demo.password}
+ * (env {@code DEMO_PASSWORD}); there is deliberately no built-in default.
  *
  * <p>All dates are relative to "today", so the data always looks current: completed requests
  * in the past, people away today, upcoming approved leave and a queue of pending approvals.
@@ -62,8 +66,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @Profile("demo")
 public class DemoDataSeeder implements ApplicationRunner {
-
-    public static final String DEMO_PASSWORD = "REDACTED_DEMO_PASSWORD";
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
     private static final String ADMIN = "EMP007";
@@ -160,6 +162,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final String demoPassword;
 
     private final Map<String, Long> ids = new HashMap<>();
     private final Map<String, String> names = new HashMap<>();
@@ -169,7 +172,8 @@ public class DemoDataSeeder implements ApplicationRunner {
                           RequestTypeRepository requestTypeRepository, EmployeeRequestRepository requestRepository,
                           ApprovalHistoryRepository approvalHistoryRepository, AuditLogRepository auditLogRepository,
                           NotificationRepository notificationRepository, PasswordEncoder passwordEncoder,
-                          EntityManager entityManager, Clock clock) {
+                          EntityManager entityManager, Clock clock,
+                          @Value("${app.demo.password:}") String demoPassword) {
         this.employeeRepository = employeeRepository;
         this.roleRepository = roleRepository;
         this.requestTypeRepository = requestTypeRepository;
@@ -180,6 +184,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
         this.clock = clock;
+        this.demoPassword = demoPassword;
     }
 
     @Override
@@ -188,6 +193,10 @@ public class DemoDataSeeder implements ApplicationRunner {
         if (employeeRepository.count() > 0) {
             log.info("Demo data not seeded: the employees table already contains data.");
             return;
+        }
+        if (demoPassword == null || demoPassword.isBlank() || demoPassword.length() < 8) {
+            throw new IllegalStateException("The demo profile needs DEMO_PASSWORD (app.demo.password), "
+                    + "at least 8 characters, to set the demo accounts' password.");
         }
         ids.clear();
         names.clear();
@@ -200,14 +209,14 @@ public class DemoDataSeeder implements ApplicationRunner {
         for (RequestSeed seed : REQUESTS) {
             seedRequest(seed, today, now);
         }
-        log.warn("Demo data seeded: {} employees, {} requests. All demo accounts use the password '{}'. "
-                + "Do not use in production.", EMPLOYEES.size(), REQUESTS.size(), DEMO_PASSWORD);
+        log.warn("Demo data seeded: {} employees, {} requests. All demo accounts use DEMO_PASSWORD. "
+                + "Do not use in production.", EMPLOYEES.size(), REQUESTS.size());
     }
 
     // ------------------------------------------------------------------ employees
 
     private void seedEmployees(Instant now) {
-        String hash = passwordEncoder.encode(DEMO_PASSWORD);
+        String hash = passwordEncoder.encode(demoPassword);
         for (EmployeeSeed s : EMPLOYEES) {
             Employee e = new Employee(s.code(), s.name(), s.email());
             e.setPasswordHash(hash);

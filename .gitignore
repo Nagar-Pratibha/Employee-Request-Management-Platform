@@ -1,22 +1,74 @@
-# Backend
+# ---------- Secrets and local environment ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*.crt
+secrets/
+application-local.yml
+application-local.properties
+application-*-local.yml
+
+# ---------- Backend (Maven / Java) ----------
 backend/target/
 *.class
-*.log
+hs_err_pid*.log
+replay_pid*.log
+backend/.mvn/wrapper/maven-wrapper.jar
 
-# Frontend
-frontend/node_modules/
+# ---------- Frontend (Node / Next.js) ----------
+node_modules/
 frontend/.next/
 frontend/out/
+frontend/build/
+frontend/coverage/
 frontend/next-env.d.ts
-frontend/*.tsbuildinfo
+*.tsbuildinfo
+.npm/
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vercel/
 
-# IDE / OS
+# ---------- Logs, dumps and temporary files ----------
+logs/
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.dump
+*.sql.gz
+tmp/
+
+# ---------- Tool / assistant files (generated, not part of the project) ----------
+# Re-created by `next dev`
+frontend/AGENTS.md
+frontend/CLAUDE.md
+.claude/
+CLAUDE.local.md
+
+# ---------- Postman local environments (may contain credentials) ----------
+postman/*.postman_environment.json
+
+# ---------- IDE / OS ----------
 .idea/
 .vscode/
 *.iml
+*.iws
+*.ipr
+.project
+.classpath
+.settings/
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# Local env
-.env
-.env.*
+# ---------- Internal documents (kept locally, not published) ----------
+Request_Management.txt

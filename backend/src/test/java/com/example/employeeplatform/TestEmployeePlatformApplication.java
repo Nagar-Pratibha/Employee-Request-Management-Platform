@@ -13,13 +13,19 @@ import org.springframework.boot.SpringApplication;
  * Local development launcher: starts the real application against an embedded PostgreSQL
  * (no Docker or local database install needed) with the demo organisation seeded.
  *
- * <pre>./mvnw spring-boot:test-run</pre>
+ * <pre>DEMO_PASSWORD=&lt;choose-one&gt; ./mvnw spring-boot:test-run</pre>
  *
  * Data is kept in {@code backend/target/dev-postgres} until {@code mvn clean}.
  */
 public class TestEmployeePlatformApplication {
 
     public static void main(String[] args) {
+        String demoPassword = System.getenv("DEMO_PASSWORD");
+        if (demoPassword == null || demoPassword.length() < 8) {
+            System.err.println("Set DEMO_PASSWORD (at least 8 characters) to the password the demo accounts "
+                    + "should use, e.g. in PowerShell: $env:DEMO_PASSWORD=\"<choose-one>\"");
+            System.exit(1);
+        }
         Path dataDir = Path.of("target", "dev-postgres");
         // DEMO_RESET=true wipes the local database so the demo data is seeded again from scratch.
         if ("true".equalsIgnoreCase(System.getenv("DEMO_RESET"))) {

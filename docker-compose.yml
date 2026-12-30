@@ -1,14 +1,14 @@
-# Local / demo deployment: PostgreSQL + Spring Boot API + Next.js UI.
-# Open http://localhost:3000 after `docker compose up --build`.
-# For production, supply real secrets via environment / secret store, enable HTTPS
-# (SECURE_COOKIES=true) and do NOT enable the "demo" profile.
+# PostgreSQL + Spring Boot API + Next.js UI.
+#   cp .env.example .env    # then fill in the values
+#   docker compose up --build
+# Open http://localhost:3000. Secrets are read from .env (never committed).
 services:
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: employee_requests
       POSTGRES_USER: ${DB_USERNAME:-erm_app}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-REDACTED_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +16,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   backend:
     build: ./backend
@@ -25,12 +26,21 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/employee_requests
       DB_USERNAME: ${DB_USERNAME:-erm_app}
-      DB_PASSWORD: ${DB_PASSWORD:-REDACTED_DB_PASSWORD}
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      # Empty = production mode. Set SPRING_PROFILES_ACTIVE=demo in .env for sample data.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Administrator}
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      PRIVATE_DETAIL_ROLES: ${PRIVATE_DETAIL_ROLES:-HR}
       REMINDER_PENDING_AFTER: ${REMINDER_PENDING_AFTER:-48h}
+    # The UI proxies /api to the backend over the internal network, so the API port is only
+    # published on localhost (handy for Postman). Remove this mapping on a server.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
 
   frontend:
     build:
@@ -40,7 +50,8 @@ services:
     depends_on:
       - backend
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
 
 volumes:
   db-data:
